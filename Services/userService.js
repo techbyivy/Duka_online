@@ -5,7 +5,7 @@ import {
     addUserModel,
     updateUserModel,
     deleteUserModel
-} from "../models/userModel.js";
+} from "../Models/userModel.js";
 import bcrypt from "bcryptjs";
 
 export const addUserService = async (userData) => {
