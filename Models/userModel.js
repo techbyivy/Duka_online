@@ -1,99 +1,45 @@
-import pool from "../Db/db.js"
+import pool from "../Db/db.js"; 
 
-//get all users
-export const getAllUsersModel = async () => {
-    const result = await pool.query(`SELECT * FROM users`);
-    return result.rows
-}
+const SAFE = "userid, username, fullname, email, role";
 
-//get user profile
-export const getUserProfileModel = async (id) => {
-    const result = await pool.query(`SELECT * FROM users WHERE userid = $1`, [id])
-    if (result.rows.length === 0) {
-        throw new Error("User not found!!")
-    }
+const one = async (sql, values) => (await pool.query(sql, values)).rows[0];
+const many = async (sql, values) => (await pool.query(sql, values)).rows;
 
-    return result.rows[0]
-}
+export const getAllUsersModel = () => many(`SELECT ${SAFE} FROM users`);
 
-//get user by role
-export const getUsersByRoleModel = async (role) => {
-    const result = await pool.query(`SELECT * FROM users WHERE role = $1`, [role])
+export const getUsersByRoleModel = (role) =>
+    many(`SELECT ${SAFE} FROM users WHERE role = $1`, [role]);
 
-    if (result.rows.length === 0) {
-        throw new Error(`users with ${role} does not exist`)
-    }
+export const getUserProfileModel = (userid) =>
+    one("SELECT * FROM users WHERE userid = $1", [userid]);
 
-    result.rows
-}
+export const getUserByEmailModel = (email) =>
+    one("SELECT * FROM users WHERE email = $1", [email]);
 
-//insert user into the users table
-export const addUserModel = async (username, fullname, email, passwordhash, role) => {
-    const result = await pool.query(
-        `INSERT INTO users (username, fullname, email, password , role)
-        VALUES($1, $2, $3, $4, $5)
-        RETURNING *`, [username, fullname, email, passwordhash, role]
-    )
+export const getUserByResetTokenModel = (tokenHash) =>
+    one("SELECT * FROM users WHERE reset_token = $1 AND reset_token_expires > NOW()", [tokenHash]);
 
-    return result.rows[0]
-}
+export const addUserModel = (username, fullname, email, password, role) =>
+    one(
+        `INSERT INTO users (username, fullname, email, password, role)
+         VALUES ($1, $2, $3, $4, $5) RETURNING ${SAFE}`,
+        [username, fullname, email, password, role]
+    );
 
-//updating a user
-export const updateUserModel = async (updatedUser) => {
-    const updateresult = await pool.query(
-        `UPDATE users SET username = $1, 
-         fullname = $2, 
-         email = $3, 
-         password = $4,
-         role = $5
-         RETURNING *`,
-        [
-            updatedUser.username,
-            updatedUser.fullname,
-            updatedUser.email,
-            updatedUser.password,
-            updatedUser.role
-        ]
-    )
+export const updateUserModel = ({ userid, username, fullname, email, password, role }) =>
+    one(
+        `UPDATE users SET username = $1, fullname = $2, email = $3, password = $4, role = $5
+         WHERE userid = $6 RETURNING ${SAFE}`,
+        [username, fullname, email, password, role, userid]
+    );
 
-    return updateresult.rows[0];
-}
+export const deleteUserModel = (userid) =>
+    one(`DELETE FROM users WHERE userid = $1 RETURNING ${SAFE}`, [userid]);
 
-//delet user model
+export const saveResetTokenModel = (email, tokenHash, expiresAt) =>
+    one("UPDATE users SET reset_token = $1, reset_token_expires = $2 WHERE email = $3",
+        [tokenHash, expiresAt, email]);
 
-export const deleteUserModel = async (userId) => {
-    const result = pool.query(
-        `DELETE FROM users WHERE userid = $1 RETURNING *`, [userId]
-    )
-
-    return result.rows[0]
-}
-
-//get a user a user by email model
-export const getUserByEmailModel = async (email) => {
-    const result = await pool.query(`SELECT * FROM users WHERE email = $1`, [email]);
-    return result.rows[0]
-}
-
-//saving a reset token
-export const saveResetTokenModel = async (userid, resetToken, expires) => {
-    console.log(expires)
-    const results = await pool.query(`UPDATE users SET reset_token = $1, 
-        reset_token_expires = $2 WHERE userid= $3 RETURNING *`, [resetToken, expires, userid])
-    return results.rows[0]
-}
-
-//get user by reset token and check if it's expired
-export const getUserByResetTokenModel = async (resetToken) => {
-    const results = await pool.query(`SELECT * FROM users WHERE reset_token = $1 
-        AND reset_token_expires > NOW()`, [resetToken])
-
-    return results.rows[0]
-}
-
-//model for updating the password and clearing the reset token
-export const updatePasswordModel = async (userid, hashedpassword) => {
-    const results = pool.query(`UPDATE users SET password = $1, reset_token = NULL, 
-            reset_token_expires = NULL WHERE userid = $2`, [hashedpassword, userid])   
-
-}
+export const resetPasswordModel = (userid, password) =>
+    one("UPDATE users SET password = $1, reset_token = NULL, reset_token_expires = NULL WHERE userid = $2",
+        [password, userid]);

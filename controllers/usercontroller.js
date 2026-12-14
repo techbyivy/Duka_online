@@ -1,147 +1,66 @@
-import pool from "../Db/db.js"
-import bcrypt from "bcryptjs";
+import {
+    getAllUsersService,
+    getUserProfileService,
+    getUsersByRoleService,
+    addUserService,
+    updateUserService,
+    deleteUserService,
+    loginUserService,
+    forgotPasswordService,
+    resetUserPasswordService
+} from "../Services/userService.js";
 
-//get all users
-export const getAllUsers = async (req, res) => {
+// shared try/catch for every handler
+const handle = (failMessage, action) => async (req, res) => {
     try {
-        const result = await pool.query(`SELECT * FROM users`);
-        return res.json(result.rows)
+        await action(req, res);
     } catch (error) {
-        return res.status(400).json({ "error": `An error occured ${error.message}` })
+        console.log(error);
+        res.status(400).json({ message: failMessage, error: error.message });
     }
-}
+};
 
-//get user profile
-export const getUserProfile = async (req, res) => {
-    try {
-        const { id } = req.params
-        const result = await pool.query(`SELECT * FROM users WHERE userid = $1`, [id])
+export const addUser = handle("Failed to add user", async (req, res) => {
+    const user = await addUserService(req.body);
+    res.status(201).json({ message: "User was added successfully!!", user });
+});
 
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: "User not found!!" })
-        }
+export const loginUser = handle("Login failed", async (req, res) => {
+    const token = await loginUserService(req.body);
+    res.status(200).json({ message: "Login successful", token });
+});
 
-        return res.json(result.rows[0])
-    } catch (error) {
-        return res.status(500).json({ error: `An error occured ${error.message}` })
-    }
-}
+export const getAllUsers = handle("Failed to get users", async (req, res) => {
+    const users = await getAllUsersService();
+    res.status(200).json({ message: "success", users });
+});
 
-//get user by role
-export const getUsersByRole = async (req, res) => {
-    try {
-        const { role } = req.params
-        const result = await pool.query(`SELECT * FROM users WHERE role = $1`, [role])
+export const getUserProfile = handle("Failed to get profile", async (req, res) => {
+    const profile = await getUserProfileService(req.params.id);
+    res.status(200).json({ message: "success", profile });
+});
 
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: `role of ${role} does not exist` })
-        }
+export const getUsersByRole = handle("Failed to get users", async (req, res) => {
+    const users = await getUsersByRoleService(req.params.role);
+    res.status(200).json({ message: "success", users });
+});
 
-        return res.json(result.rows)
-    } catch (error) {
-        return res.status(500).json({ error: `An error occured ${error.message}` })
-    }
-}
+export const updateUser = handle("Failed to update user", async (req, res) => {
+    const user = await updateUserService({ ...req.body, userid: req.params.id });
+    res.status(200).json({ message: "User updated successfully", user });
+});
 
-//add new user
-export const addUser = async (req, res) => {
-    try {
-        const { username, fullname, email, password, role } = req.body;
+export const deleteUser = handle("Failed to delete user", async (req, res) => {
+    const deletedUser = await deleteUserService(req.params.id);
+    res.status(200).json({ message: "User deleted successfully", deletedUser });
+});
 
-        //field validation
-        if (!username || !fullname || !email || !password || !role) {
-            return res.status(400).json({ error: "All the fields are required!!!" })
-        }
+export const forgotPassword = handle("An error occurred", async (req, res) => {
+    await forgotPasswordService(req.body);
+    res.status(200).json({ message: "If that email exists, a reset link has been sent" });
+});
 
-        //hashing the password
-        const hashedPassword = await bcrypt.hash(password, 12);
-
-        const result = await pool.query(
-            `INSERT INTO users (username, fullname, email, password, role)
-             VALUES($1, $2, $3, $4, $5)
-             RETURNING *`,
-            [username, fullname, email, hashedPassword, role]
-        )
-
-        return res.status(201).json({
-            message: "User was added successfully!!",
-            result: result.rows[0]
-        })
-    } catch (error) {
-        return res.status(500).json({ error: `An error occured ${error.message}` })
-    }
-}
-
-//update a user
-export const updateUser = async (req, res) => {
-    try {
-        const { id } = req.params
-        const { newUsername, newFullname, newEmail, newPassword, newRole } = req.body
-
-        //check if the user exists
-        const userresult = await pool.query(`SELECT * FROM users WHERE userid = $1`, [id])
-
-        if (userresult.rows.length === 0) {
-            return res.status(404).json({ error: "User not found" })
-        }
-
-        const user = userresult.rows[0]
-
-        const updatedUser = {
-            username: newUsername ? newUsername : user.username,
-            fullname: newFullname ? newFullname : user.fullname,
-            email: newEmail ? newEmail : user.email,
-            //hash a new password; keep the existing hash otherwise
-            password: newPassword ? await bcrypt.hash(newPassword, 12) : user.password,
-            role: newRole ? newRole : user.role
-        }
-
-        //update the user
-        const updateresult = await pool.query(
-            `UPDATE users SET username = $1,
-             fullname = $2,
-             email = $3,
-             password = $4,
-             role = $5
-             WHERE userid = $6
-             RETURNING *`,
-            [
-                updatedUser.username,
-                updatedUser.fullname,
-                updatedUser.email,
-                updatedUser.password,
-                updatedUser.role,
-                id
-            ]
-        )
-
-        return res.json(updateresult.rows[0])
-    } catch (error) {
-        return res.status(500).json({ error: `An error occured ${error.message}` })
-    }
-}
-
-//delete a user
-export const deleteUser = async (req, res) => {
-    try {
-        const userId = req.params.id
-
-        //check if the user exists
-        const userResult = await pool.query(`SELECT * FROM users WHERE userid = $1`, [userId])
-
-        if (userResult.rows.length === 0) {
-            return res.status(404).json({ error: "user not found" })
-        }
-
-        const result = await pool.query(
-            `DELETE FROM users WHERE userid = $1 RETURNING *`, [userId]
-        )
-
-        return res.json({
-            message: "User deleted Successfully",
-            user: result.rows[0]
-        })
-    } catch (error) {
-        return res.status(500).json({ error: `An error occured ${error.message}` })
-    }
-}
+export const resetPassword = handle("Password reset failed", async (req, res) => {
+    await resetUserPasswordService(req.params, req.body);
+    res.status(200).json({ message: "Password reset was successful" });
+});

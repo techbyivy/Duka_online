@@ -1,10 +1,31 @@
-import database from "../Db/database.js";
-const categories = database.categories
-const products = database.products
+
+import { addCategoryService, getAllCategoriesService } from "../Services/categoryService.js";
+
+//add category 
+
+export const addCategory = async (req, res) => {
+
+    try {
+        const result = await addCategoryService(req.body)
+
+        return res.status(201).json({ "message": "category created successfully", "category": result })
+    } catch (error) {
+        console.log(error)
+        return res.status(400).json({ "message": "error occured!", "errro": error })
+    }
+}
 
 //get all categories
-export const getAllCategories = (req, res) => {
-    return res.status(200).json(categories)
+export const getAllCategories = async (req, res) => {
+    try {
+        const categories = await getAllCategoriesService()
+        return res.status(200).json(categories)
+
+    } catch (error) {
+        console.log(error)
+        res.status(400).json({ "message": "An error occured!", "error": error })
+    }
+
 }
 //get one category
 export const getOneCategory = (req, res) => {

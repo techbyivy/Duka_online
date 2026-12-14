@@ -1,14 +1,38 @@
-import express from 'express';
-import { getAllUsers, getUserProfile, getUsersByRole, addUser, updateUser, deleteUser} from '../controllers/usercontroller.js';
-const route= express.Router();
+import express from "express";
+import {
+    getAllUsers,
+    getUserProfile,
+    getUsersByRole,
+    addUser,
+    updateUser,
+    deleteUser,
+    loginUser,
+    forgotPassword,
+    resetPassword
+} from "../controllers/usercontroller.js";
+import { verifyToken, authorizeRoles, selfOrAdmin } from "../middleware/authMiddleware.js";
 
-//create the endpoints
-route.get("/all-users", getAllUsers)
-route.get("/role/:role", getUsersByRole)
-route.get("/:id", getUserProfile)
-route.post("/add-user", addUser)
-route.put("/update/:id", updateUser)
-route.delete("/delete/:id", deleteUser)
+const route = express.Router();
 
+// public
+route.post("/login", loginUser);
+// public sign-up
+route.post("/register", (req, res, next) => {
+    req.body = { ...req.body, role: "buyer" };
+    next();
+}, addUser);
 
-export default route
+route.post("/forgot-password", forgotPassword);
+route.post("/reset-password/:token", resetPassword);
+
+// admin only
+route.get("/all-users", verifyToken, authorizeRoles("admin"), getAllUsers);
+route.get("/role/:role", verifyToken, authorizeRoles("admin"), getUsersByRole);
+route.post("/add-user", verifyToken, authorizeRoles("admin"), addUser);
+route.delete("/delete/:id", verifyToken, authorizeRoles("admin"), deleteUser);
+
+// owner or admin
+route.get("/:id", verifyToken, selfOrAdmin, getUserProfile);
+route.put("/update/:id", verifyToken, selfOrAdmin, updateUser);
+
+export default route;
